@@ -142,18 +142,10 @@ const ClientDetailPageGeneral: React.FC<ClientDetailPageGeneralProps> = ({ clien
         relationship_manager_id: formData.relationship_manager_id,
         assigned_group_id: formData.assigned_group_id,
         assigned_group_code: formData.assigned_group_code,
-        business_registration_number: formData.business_registration_number,
-        client_since: formData.client_since,
         industry_sector: formData.industry_sector,
         chinese_name: formData.chinese_name,
         alternative_names: formData.alternative_names,
         tags: formData.tags,
-        office_email: formData.office_email,
-        office_telephone: formData.office_telephone,
-        website: formData.website,
-        billing_entity: formData.billing_entity,
-        billing_contact: formData.billing_contact,
-        billing_address: formData.billing_address,
         notes: formData.notes,
       };
 
@@ -272,18 +264,6 @@ const ClientDetailPageGeneral: React.FC<ClientDetailPageGeneralProps> = ({ clien
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Business Registration Number
-              </label>
-              <input
-                type="text"
-                value={formData.business_registration_number || ''}
-                onChange={(e) => handleFormChange('business_registration_number', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
                 Jurisdiction
               </label>
               <select
@@ -332,18 +312,6 @@ const ClientDetailPageGeneral: React.FC<ClientDetailPageGeneralProps> = ({ clien
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Client Since
-              </label>
-              <input
-                type="date"
-                value={formData.client_since || ''}
-                onChange={(e) => handleFormChange('client_since', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
                 Relationship Manager
               </label>
               <select
@@ -359,91 +327,6 @@ const ClientDetailPageGeneral: React.FC<ClientDetailPageGeneralProps> = ({ clien
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Contact Information</h3>
-          <p className="text-sm text-gray-600 mt-1">Primary contact details and communication</p>
-        </div>
-        <div className="p-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Primary Email
-              </label>
-              <input
-                type="email"
-                value={formData.office_email || ''}
-                onChange={(e) => handleFormChange('office_email', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                value={formData.office_telephone || ''}
-                onChange={(e) => handleFormChange('office_telephone', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Website
-              </label>
-              <input
-                type="url"
-                value={formData.website || ''}
-                onChange={(e) => handleFormChange('website', e.target.value)}
-                disabled={isSaving}
-                placeholder="https://www.example.com"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Billing Entity
-              </label>
-              <input
-                type="text"
-                value={formData.billing_entity || ''}
-                onChange={(e) => handleFormChange('billing_entity', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Billing Contact
-              </label>
-              <input
-                type="text"
-                value={formData.billing_contact || ''}
-                onChange={(e) => handleFormChange('billing_contact', e.target.value)}
-                disabled={isSaving}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Billing Address
-              </label>
-              <textarea
-                rows={3}
-                value={formData.billing_address || ''}
-                onChange={(e) => handleFormChange('billing_address', e.target.value)}
-                disabled={isSaving}
-                placeholder="Street address, city, postal code"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-              />
             </div>
           </div>
         </div>
