@@ -1,6 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Eye, Building2, CheckCircle, Filter, Download } from 'lucide-react';
-import { masterfileService, type Relation } from '../services/masterfileService';
+import { Search, Eye, Building2, CheckCircle, Filter, Download, Loader2, Plus, Pencil, Trash2, X } from 'lucide-react';
+import { masterfileService, type RelationshipType, type MasterFile } from '../services/masterfileService';
+
+interface RelatedEntity {
+  id: string;
+  relationId: string;
+  code: string;
+  name: string;
+  type: string;
+  status: string;
+  statusLabel: string;
+  jurisdiction: string;
+  relationshipType: string;
+  relationshipTypeId: string;
+  isActive: boolean;
+  effectiveDate: string;
+  endDate: string | null;
+  remarks: string | null;
+}
 
 interface ProjectDetailPageRelatedEntitiesProps {
   projectId: string;
@@ -9,57 +26,273 @@ interface ProjectDetailPageRelatedEntitiesProps {
 const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitiesProps> = ({ projectId }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
-  const [relations, setRelations] = useState<Relation[]>([]);
+  const [entities, setEntities] = useState<RelatedEntity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [selectedEntity, setSelectedEntity] = useState<RelatedEntity | null>(null);
+  const [relationshipTypes, setRelationshipTypes] = useState<RelationshipType[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const [mfSearchTerm, setMfSearchTerm] = useState('');
+  const [mfSearchResults, setMfSearchResults] = useState<MasterFile[]>([]);
+  const [mfSearchLoading, setMfSearchLoading] = useState(false);
+  const [selectedMasterFile, setSelectedMasterFile] = useState<MasterFile | null>(null);
+
+  const [formRelTypeId, setFormRelTypeId] = useState('');
+  const [formEffectiveDate, setFormEffectiveDate] = useState(new Date().toISOString().split('T')[0]);
+  const [formEndDate, setFormEndDate] = useState('');
+  const [formRemarks, setFormRemarks] = useState('');
+  const [formIsActive, setFormIsActive] = useState(true);
 
   useEffect(() => {
     loadRelatedEntities();
+    loadRelationshipTypes();
   }, [projectId]);
+
+  useEffect(() => {
+    if (!mfSearchTerm || mfSearchTerm.length < 2) {
+      setMfSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        setMfSearchLoading(true);
+        const results = await masterfileService.searchMasterFiles(mfSearchTerm, 20);
+        const entityResults = (results || []).filter(mf =>
+          mf.master_file_type !== 'CL' && mf.master_file_type !== 'R' && mf.id !== projectId
+        );
+        setMfSearchResults(entityResults);
+      } catch (err) {
+        console.error('Error searching masterfiles:', err);
+        setMfSearchResults([]);
+      } finally {
+        setMfSearchLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [mfSearchTerm]);
+
+  const loadRelationshipTypes = async () => {
+    try {
+      const types = await masterfileService.getAllRelationshipTypes();
+      setRelationshipTypes(types);
+    } catch (err) {
+      console.error('Error loading relationship types:', err);
+    }
+  };
+
+  const getStatusLabel = (statusCode: string | null, statusLookup: { name: string } | null) => {
+    if (statusLookup?.name) return statusLookup.name;
+    switch (statusCode) {
+      case 'A': return 'Active';
+      case 'I': return 'Inactive';
+      case 'CL': return 'Closing';
+      case 'CD': return 'Closed';
+      default: return statusCode || 'Unknown';
+    }
+  };
+
+  const getEntityTypeLabel = (masterFileType: string | null, category: string | null) => {
+    if (category) return category;
+    switch (masterFileType) {
+      case 'C': return 'Company';
+      case 'L': return 'Limited';
+      case 'I': return 'Individual';
+      default: return masterFileType || 'Unknown';
+    }
+  };
 
   const loadRelatedEntities = async () => {
     try {
       setLoading(true);
-      const data = await masterfileService.getRelations('PE', projectId);
-      setRelations(data || []);
-    } catch (error) {
-      console.error('Error loading related entities:', error);
+      setError(null);
+      const allRelations = await masterfileService.getAllRelationsForMasterfile(projectId);
+
+      const entityRelations: RelatedEntity[] = [];
+      const seen = new Set<string>();
+
+      for (const rel of allRelations) {
+        const isFrom = rel.from_entity_id === projectId;
+        const targetMf = isFrom ? rel.to_masterfile : rel.from_masterfile;
+
+        if (!targetMf) continue;
+        if (targetMf.master_file_type === 'R' || targetMf.master_file_type === 'CL') continue;
+        if (targetMf.id === projectId) continue;
+        if (seen.has(rel.id)) continue;
+        seen.add(rel.id);
+
+        const statusLookup = targetMf.status_lookup as { name: string } | null;
+        const jurisdictionLookup = targetMf.jurisdiction_lookup as { name: string } | null;
+
+        entityRelations.push({
+          id: targetMf.id,
+          relationId: rel.id,
+          code: targetMf.code,
+          name: targetMf.full_legal_name,
+          type: getEntityTypeLabel(targetMf.master_file_type, targetMf.category),
+          status: targetMf.status || '',
+          statusLabel: getStatusLabel(targetMf.status, statusLookup),
+          jurisdiction: jurisdictionLookup?.name || 'N/A',
+          relationshipType: rel.relationship_type?.description || 'N/A',
+          relationshipTypeId: rel.relationship_type_id,
+          isActive: rel.is_active,
+          effectiveDate: rel.effective_date,
+          endDate: rel.end_date || null,
+          remarks: rel.remarks || null,
+        });
+      }
+
+      setEntities(entityRelations);
+    } catch (err) {
+      console.error('Error loading related entities:', err);
+      setError('Failed to load related entities');
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredRelations = relations.filter(rel => {
-    const entity = rel.to_masterfile;
-    if (!entity) return false;
-    const matchesSearch = (entity.full_legal_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (entity.code || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'All Statuses' ||
-                         (statusFilter === 'Active' && entity.master_file_type === 'A');
-    return matchesSearch && (statusFilter === 'All Statuses' || matchesStatus);
+  const filteredEntities = entities.filter(entity => {
+    const matchesSearch = entity.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         entity.code.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'All Statuses' || entity.statusLabel === statusFilter;
+    return matchesSearch && matchesStatus;
   });
 
-  const getStatusColor = (status: string | null) => {
-    switch (status) {
-      case 'A': return 'bg-green-100 text-green-800';
-      case 'I': return 'bg-gray-100 text-gray-800';
-      case 'C': return 'bg-amber-100 text-amber-800';
+  const getStatusColor = (statusLabel: string) => {
+    switch (statusLabel.toLowerCase()) {
+      case 'active': return 'bg-green-100 text-green-800';
+      case 'closing': return 'bg-amber-100 text-amber-800';
+      case 'closed':
+      case 'inactive': return 'bg-gray-100 text-gray-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
 
-  const getStatusLabel = (status: string | null) => {
-    switch (status) {
-      case 'A': return 'Active';
-      case 'I': return 'Inactive';
-      case 'C': return 'Closing';
-      default: return status || 'Unknown';
+  const resetForm = () => {
+    setSelectedMasterFile(null);
+    setMfSearchTerm('');
+    setMfSearchResults([]);
+    setFormRelTypeId('');
+    setFormEffectiveDate(new Date().toISOString().split('T')[0]);
+    setFormEndDate('');
+    setFormRemarks('');
+    setFormIsActive(true);
+    setSaveError(null);
+  };
+
+  const handleOpenAdd = () => {
+    resetForm();
+    setShowAddModal(true);
+  };
+
+  const handleOpenEdit = (entity: RelatedEntity) => {
+    setSelectedEntity(entity);
+    setFormRelTypeId(entity.relationshipTypeId);
+    setFormEffectiveDate(entity.effectiveDate || '');
+    setFormEndDate(entity.endDate || '');
+    setFormRemarks(entity.remarks || '');
+    setFormIsActive(entity.isActive);
+    setSaveError(null);
+    setShowEditModal(true);
+  };
+
+  const handleOpenDelete = (entity: RelatedEntity) => {
+    setSelectedEntity(entity);
+    setShowDeleteConfirm(true);
+  };
+
+  const handleAdd = async () => {
+    if (!selectedMasterFile || !formRelTypeId) {
+      setSaveError('Please select an entity and relationship type');
+      return;
+    }
+    try {
+      setSaving(true);
+      setSaveError(null);
+      await masterfileService.addRelation({
+        from_entity_id: projectId,
+        to_entity_id: selectedMasterFile.id,
+        relationship_type_id: formRelTypeId,
+        effective_date: formEffectiveDate,
+        end_date: formEndDate || null,
+        remarks: formRemarks || null,
+        is_active: formIsActive,
+        rel_class: 'PE',
+      });
+      setShowAddModal(false);
+      resetForm();
+      await loadRelatedEntities();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to add relation');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEdit = async () => {
+    if (!selectedEntity || !formRelTypeId) {
+      setSaveError('Please select a relationship type');
+      return;
+    }
+    try {
+      setSaving(true);
+      setSaveError(null);
+      await masterfileService.updateRelation(selectedEntity.relationId, {
+        relationship_type_id: formRelTypeId,
+        effective_date: formEffectiveDate,
+        end_date: formEndDate || null,
+        remarks: formRemarks || null,
+        is_active: formIsActive,
+      });
+      setShowEditModal(false);
+      setSelectedEntity(null);
+      await loadRelatedEntities();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to update relation');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedEntity) return;
+    try {
+      setSaving(true);
+      await masterfileService.deleteRelation(selectedEntity.relationId);
+      setShowDeleteConfirm(false);
+      setSelectedEntity(null);
+      await loadRelatedEntities();
+    } catch (err: any) {
+      console.error('Error deleting relation:', err);
+    } finally {
+      setSaving(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8">
-        <p className="text-gray-600">Loading related entities...</p>
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="w-6 h-6 text-blue-600 animate-spin mr-3" />
+        <span className="text-gray-600">Loading related entities...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center">
+        <p className="text-red-600">{error}</p>
+        <button
+          onClick={loadRelatedEntities}
+          className="mt-4 px-4 py-2 text-blue-600 hover:text-blue-800 transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -67,11 +300,11 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white rounded-lg shadow-sm border border-blue-200 p-6">
+        <div className="bg-white rounded-lg shadow-sm border-l-4 border-blue-600 p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 mb-1">Total Entities</p>
-              <p className="text-3xl font-bold text-gray-900">{relations.length}</p>
+              <p className="text-3xl font-bold text-gray-900">{entities.length}</p>
             </div>
             <div className="p-3 bg-blue-100 rounded-lg">
               <Building2 className="w-8 h-8 text-blue-700" />
@@ -79,12 +312,12 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-green-200 p-6">
+        <div className="bg-white rounded-lg shadow-sm border-l-4 border-green-600 p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 mb-1">Active Relations</p>
               <p className="text-3xl font-bold text-gray-900">
-                {relations.filter(r => r.is_active).length}
+                {entities.filter(e => e.isActive).length}
               </p>
             </div>
             <div className="p-3 bg-green-100 rounded-lg">
@@ -93,12 +326,12 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="bg-white rounded-lg shadow-sm border-l-4 border-gray-400 p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 mb-1">Inactive Relations</p>
               <p className="text-3xl font-bold text-gray-900">
-                {relations.filter(r => !r.is_active).length}
+                {entities.filter(e => !e.isActive).length}
               </p>
             </div>
             <div className="p-3 bg-gray-100 rounded-lg">
@@ -141,6 +374,17 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
               <Filter className="w-4 h-4" />
               <span>Reset</span>
             </button>
+            <button className="flex items-center space-x-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+              <Download className="w-4 h-4" />
+              <span>Export</span>
+            </button>
+            <button
+              onClick={handleOpenAdd}
+              className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Entity</span>
+            </button>
           </div>
         </div>
 
@@ -155,10 +399,13 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
                   Code
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Relationship
+                  Type
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Effective Date
+                  Jurisdiction
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Relationship
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Status
@@ -169,58 +416,241 @@ const ProjectDetailPageRelatedEntities: React.FC<ProjectDetailPageRelatedEntitie
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredRelations.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
-                    No related entities found
+              {filteredEntities.map((entity) => (
+                <tr key={entity.relationId} className="hover:bg-gray-50 transition-colors">
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+                      {entity.name}
+                    </div>
                   </td>
-                </tr>
-              ) : (
-                filteredRelations.map((rel) => (
-                  <tr key={rel.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
-                        {rel.to_masterfile?.full_legal_name || 'Unknown'}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {rel.to_masterfile?.code || rel.to_mf_code || '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
-                        {rel.relationship_type?.description || '-'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {rel.effective_date
-                        ? new Date(rel.effective_date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-                        : '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                        rel.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                      }`}>
-                        {rel.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      <button className="text-blue-600 hover:text-blue-800 transition-colors">
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {entity.code}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                      {entity.type}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {entity.jurisdiction}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className="inline-flex px-2 py-1 text-xs font-medium bg-teal-100 text-teal-800 rounded-full">
+                      {entity.relationshipType}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(entity.statusLabel)}`}>
+                      {entity.statusLabel}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <div className="flex items-center space-x-2">
+                      <button
+                        className="text-blue-600 hover:text-blue-800 transition-colors"
+                        title="View"
+                      >
                         <Eye className="w-4 h-4" />
                       </button>
-                    </td>
-                  </tr>
-                ))
-              )}
+                      <button
+                        onClick={() => handleOpenEdit(entity)}
+                        className="text-gray-600 hover:text-gray-800 transition-colors"
+                        title="Edit Relation"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleOpenDelete(entity)}
+                        className="text-red-500 hover:text-red-700 transition-colors"
+                        title="Remove Relation"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
 
-        <div className="mt-6 flex items-center justify-between border-t pt-4">
-          <div className="text-sm text-gray-500">
-            Showing {filteredRelations.length} of {relations.length} entities
+        {filteredEntities.length === 0 && (
+          <div className="text-center py-12">
+            <Building2 className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+            <p className="text-gray-600">
+              {entities.length === 0
+                ? 'No related entities found for this project'
+                : 'No entities found matching your filters'}
+            </p>
+          </div>
+        )}
+
+        {entities.length > 0 && (
+          <div className="mt-6 flex items-center justify-between border-t pt-4">
+            <div className="text-sm text-gray-500">
+              Showing {filteredEntities.length} of {entities.length} entities
+            </div>
+          </div>
+        )}
+      </div>
+
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900">Add Related Entity</h3>
+              <button onClick={() => { setShowAddModal(false); resetForm(); }} className="p-2 text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Search Entity Master File</label>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <input
+                    type="text"
+                    value={selectedMasterFile ? `${selectedMasterFile.code} - ${selectedMasterFile.full_legal_name}` : mfSearchTerm}
+                    onChange={(e) => { setSelectedMasterFile(null); setMfSearchTerm(e.target.value); }}
+                    placeholder="Search by code or name..."
+                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {selectedMasterFile && (
+                    <button onClick={() => { setSelectedMasterFile(null); setMfSearchTerm(''); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                {!selectedMasterFile && mfSearchTerm.length >= 2 && (
+                  <div className="mt-2 border border-gray-200 rounded-lg max-h-48 overflow-y-auto">
+                    {mfSearchLoading ? (
+                      <div className="p-3 text-center text-gray-500 text-sm">Searching...</div>
+                    ) : mfSearchResults.length === 0 ? (
+                      <div className="p-3 text-center text-gray-500 text-sm">No entity master files found</div>
+                    ) : (
+                      mfSearchResults.map(mf => (
+                        <button
+                          key={mf.id}
+                          onClick={() => { setSelectedMasterFile(mf); setMfSearchTerm(''); setMfSearchResults([]); }}
+                          className="w-full text-left px-4 py-3 hover:bg-blue-50 border-b border-gray-100 last:border-b-0 transition-colors"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{mf.code}</p>
+                              <p className="text-xs text-gray-500">{mf.full_legal_name}</p>
+                            </div>
+                            {mf.master_file_type_lookup && (
+                              <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded">
+                                {mf.master_file_type_lookup.name}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Relationship Type</label>
+                <select value={formRelTypeId} onChange={(e) => setFormRelTypeId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="">Select relationship type...</option>
+                  {relationshipTypes.map(rt => (
+                    <option key={rt.id} value={rt.id}>{rt.description} ({rt.type_code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Effective Date</label>
+                  <input type="date" value={formEffectiveDate} onChange={(e) => setFormEffectiveDate(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                  <input type="date" value={formEndDate} onChange={(e) => setFormEndDate(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Remarks</label>
+                <textarea rows={2} value={formRemarks} onChange={(e) => setFormRemarks(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+              </div>
+              <div className="flex items-center space-x-2">
+                <input type="checkbox" id="projEntityAddIsActive" checked={formIsActive} onChange={(e) => setFormIsActive(e.target.checked)} className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />
+                <label htmlFor="projEntityAddIsActive" className="text-sm text-gray-700">Active</label>
+              </div>
+              {saveError && <p className="text-red-600 text-sm">{saveError}</p>}
+            </div>
+            <div className="p-6 border-t border-gray-200 flex justify-end space-x-3">
+              <button onClick={() => { setShowAddModal(false); resetForm(); }} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">Cancel</button>
+              <button onClick={handleAdd} disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">{saving ? 'Adding...' : 'Add Entity'}</button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {showEditModal && selectedEntity && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900">Edit Relation - {selectedEntity.name}</h3>
+              <button onClick={() => setShowEditModal(false)} className="p-2 text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Relationship Type</label>
+                <select value={formRelTypeId} onChange={(e) => setFormRelTypeId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="">Select relationship type...</option>
+                  {relationshipTypes.map(rt => (
+                    <option key={rt.id} value={rt.id}>{rt.description} ({rt.type_code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Effective Date</label>
+                  <input type="date" value={formEffectiveDate} onChange={(e) => setFormEffectiveDate(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                  <input type="date" value={formEndDate} onChange={(e) => setFormEndDate(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Remarks</label>
+                <textarea rows={2} value={formRemarks} onChange={(e) => setFormRemarks(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+              </div>
+              <div className="flex items-center space-x-2">
+                <input type="checkbox" id="projEntityEditIsActive" checked={formIsActive} onChange={(e) => setFormIsActive(e.target.checked)} className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />
+                <label htmlFor="projEntityEditIsActive" className="text-sm text-gray-700">Active</label>
+              </div>
+              {saveError && <p className="text-red-600 text-sm">{saveError}</p>}
+            </div>
+            <div className="p-6 border-t border-gray-200 flex justify-end space-x-3">
+              <button onClick={() => setShowEditModal(false)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">Cancel</button>
+              <button onClick={handleEdit} disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">{saving ? 'Saving...' : 'Save Changes'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteConfirm && selectedEntity && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
+            <div className="p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Remove Entity Relation</h3>
+              <p className="text-gray-600">
+                Are you sure you want to remove the relation with <span className="font-medium">{selectedEntity.name}</span>? This will not delete the entity itself.
+              </p>
+            </div>
+            <div className="px-6 py-4 bg-gray-50 rounded-b-lg flex justify-end space-x-3">
+              <button onClick={() => setShowDeleteConfirm(false)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100">Cancel</button>
+              <button onClick={handleDelete} disabled={saving} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">{saving ? 'Removing...' : 'Remove'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

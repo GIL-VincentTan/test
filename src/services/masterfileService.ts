@@ -721,7 +721,7 @@ export const masterfileService = {
   async searchMasterFiles(searchTerm: string, limit: number = 10) {
     const { data, error } = await supabase
       .from('masterfiles')
-      .select('id, code, full_legal_name, master_file_type_id')
+      .select('id, code, full_legal_name, master_file_type, master_file_type_id, master_file_type_lookup:master_file_type_id(id, code, name)')
       .or(`code.ilike.%${searchTerm}%,full_legal_name.ilike.%${searchTerm}%`)
       .limit(limit);
 
