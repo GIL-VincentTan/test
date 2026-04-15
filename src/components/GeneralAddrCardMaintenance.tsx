@@ -1,23 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Plus,
-  Search,
-  Filter,
-  Edit,
-  Trash2,
-  Eye,
-  Download,
-  Link2,
-  AlertTriangle,
-  CheckCircle,
-  X,
-  MapPin,
-  Building2,
-  User,
-  ChevronRight
-} from 'lucide-react';
+import { Plus, Search, Filter, CreditCard as Edit, Trash2, Eye, Download, Link2, AlertTriangle, CheckCircle, X, MapPin, Building2, User, ChevronRight } from 'lucide-react';
 import { addressCardService } from '../services/addressCardService';
 import { AddressCard, AddressUsage } from '../lib/supabaseClient';
+import ConfirmationModal from './shared/ConfirmationModal';
 
 const GeneralAddrCardMaintenance: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'address-cards' | 'data-quality'>('address-cards');
@@ -158,12 +143,14 @@ const GeneralAddrCardMaintenance: React.FC = () => {
     }
   };
 
-  const handleDeleteCard = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this address card?')) return;
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
+  const handleDeleteCard = async () => {
+    if (!deleteConfirmId) return;
     try {
-      await addressCardService.deleteAddressCard(id, 'Current User');
+      await addressCardService.deleteAddressCard(deleteConfirmId, 'Current User');
       await loadAddressCards();
+      setDeleteConfirmId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete address card');
     }
@@ -482,7 +469,7 @@ const GeneralAddrCardMaintenance: React.FC = () => {
                                 <Edit className="w-4 h-4" />
                               </button>
                               <button
-                                onClick={() => handleDeleteCard(card.id)}
+                                onClick={() => setDeleteConfirmId(card.id)}
                                 className="text-red-600 hover:text-red-800 transition-colors"
                                 title="Delete"
                                 disabled={(card.usage_count || 0) > 0}
@@ -982,6 +969,16 @@ const GeneralAddrCardMaintenance: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={handleDeleteCard}
+        title="Delete Address Card"
+        message="Are you sure you want to delete this address card? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+      />
     </div>
   );
 };

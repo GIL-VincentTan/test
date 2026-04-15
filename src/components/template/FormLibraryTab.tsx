@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Search, CreditCard as Edit, Copy, Trash2, FileText, ChevronDown, ChevronRight } from 'lucide-react';
 import SlideInPanel from '../shared/SlideInPanel';
 import { useToast } from '../shared/ToastContext';
+import ConfirmationModal from '../shared/ConfirmationModal';
 import {
   getFormTemplates,
   getTemplateCategories,
@@ -137,15 +138,17 @@ const FormLibraryTab: React.FC = () => {
     }
   };
 
-  const handleDeleteTemplate = async (id: string) => {
-    if (confirm('Are you sure you want to delete this template?')) {
-      try {
-        await deleteFormTemplate(id);
-        await loadData();
-      } catch (error) {
-        console.error('Error deleting template:', error);
-        toast.error('Error', 'Failed to delete template');
-      }
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const handleDeleteTemplate = async () => {
+    if (!deleteConfirmId) return;
+    try {
+      await deleteFormTemplate(deleteConfirmId);
+      await loadData();
+      setDeleteConfirmId(null);
+    } catch (error) {
+      console.error('Error deleting template:', error);
+      toast.error('Error', 'Failed to delete template');
     }
   };
 
@@ -401,7 +404,7 @@ const FormLibraryTab: React.FC = () => {
                         <Copy className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => handleDeleteTemplate(template.id)}
+                        onClick={() => setDeleteConfirmId(template.id)}
                         className="text-red-600 hover:text-red-800"
                         title="Delete"
                       >
@@ -602,6 +605,16 @@ const FormLibraryTab: React.FC = () => {
           )}
         </div>
       </SlideInPanel>
+
+      <ConfirmationModal
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={handleDeleteTemplate}
+        title="Delete Template"
+        message="Are you sure you want to delete this template? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+      />
     </div>
   );
 };

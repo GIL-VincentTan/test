@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, CreditCard as Edit, Trash2, X } from 'lucide-react';
 import { useToast } from '../shared/ToastContext';
+import ConfirmationModal from '../shared/ConfirmationModal';
 import {
   getIdentityTypes,
   createIdentityType,
@@ -78,15 +79,17 @@ const IdentityTypesTab: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Are you sure you want to delete this identity type?')) {
-      try {
-        await deleteIdentityType(id);
-        await loadData();
-      } catch (error) {
-        console.error('Error deleting identity type:', error);
-        toast.error('Delete Failed', 'Failed to delete identity type');
-      }
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    if (!deleteConfirmId) return;
+    try {
+      await deleteIdentityType(deleteConfirmId);
+      await loadData();
+      setDeleteConfirmId(null);
+    } catch (error) {
+      console.error('Error deleting identity type:', error);
+      toast.error('Delete Failed', 'Failed to delete identity type');
     }
   };
 
@@ -164,7 +167,7 @@ const IdentityTypesTab: React.FC = () => {
                         <Edit className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => handleDelete(type.id)}
+                        onClick={() => setDeleteConfirmId(type.id)}
                         className="text-red-600 hover:text-red-800"
                         title="Delete"
                       >
@@ -283,6 +286,16 @@ const IdentityTypesTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={handleDelete}
+        title="Delete Identity Type"
+        message="Are you sure you want to delete this identity type? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+      />
     </div>
   );
 };

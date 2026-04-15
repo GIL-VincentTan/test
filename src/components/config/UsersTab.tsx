@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, CreditCard as Edit, Trash2, X } from 'lucide-react';
 import { useToast } from '../shared/ToastContext';
+import ConfirmationModal from '../shared/ConfirmationModal';
 import {
   getUsers,
   getUserGroups,
@@ -117,15 +118,17 @@ const UsersTab: React.FC = () => {
     }
   };
 
-  const handleDeleteUser = async (id: string) => {
-    if (confirm('Are you sure you want to delete this user?')) {
-      try {
-        await deleteUser(id);
-        await loadData();
-      } catch (error) {
-        console.error('Error deleting user:', error);
-        toast.error('Delete Failed', 'Failed to delete user');
-      }
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const handleDeleteUser = async () => {
+    if (!deleteConfirmId) return;
+    try {
+      await deleteUser(deleteConfirmId);
+      await loadData();
+      setDeleteConfirmId(null);
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      toast.error('Delete Failed', 'Failed to delete user');
     }
   };
 
@@ -255,7 +258,7 @@ const UsersTab: React.FC = () => {
                         <Edit className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => handleDeleteUser(user.id)}
+                        onClick={() => setDeleteConfirmId(user.id)}
                         className="text-red-600 hover:text-red-800"
                         title="Delete"
                       >
@@ -427,6 +430,16 @@ const UsersTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={handleDeleteUser}
+        title="Delete User"
+        message="Are you sure you want to delete this user? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+      />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, CreditCard as Edit, Trash2, X } from 'lucide-react';
 import { useToast } from '../shared/ToastContext';
+import ConfirmationModal from '../shared/ConfirmationModal';
 import {
   getEntityTypes,
   createEntityType,
@@ -78,15 +79,17 @@ const EntityTypesTab: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Are you sure you want to delete this entity type?')) {
-      try {
-        await deleteEntityType(id);
-        await loadData();
-      } catch (error) {
-        console.error('Error deleting entity type:', error);
-        toast.error('Delete Failed', 'Failed to delete entity type');
-      }
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    if (!deleteConfirmId) return;
+    try {
+      await deleteEntityType(deleteConfirmId);
+      await loadData();
+      setDeleteConfirmId(null);
+    } catch (error) {
+      console.error('Error deleting entity type:', error);
+      toast.error('Delete Failed', 'Failed to delete entity type');
     }
   };
 
@@ -158,7 +161,7 @@ const EntityTypesTab: React.FC = () => {
                         <Edit className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => handleDelete(type.id)}
+                        onClick={() => setDeleteConfirmId(type.id)}
                         className="text-red-600 hover:text-red-800"
                         title="Delete"
                       >
@@ -279,6 +282,16 @@ const EntityTypesTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={handleDelete}
+        title="Delete Entity Type"
+        message="Are you sure you want to delete this entity type? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+      />
     </div>
   );
 };
