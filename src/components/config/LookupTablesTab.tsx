@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Edit } from 'lucide-react';
+import { Search, CreditCard as Edit } from 'lucide-react';
 import {
   getLookupTables,
   getLookupValueCounts,
   LookupTable
 } from '../../services/configurationService';
+import Pagination from '../shared/Pagination';
 
 interface LookupTablesTabProps {
   onNavigateToEdit?: (table: LookupTable) => void;
@@ -15,6 +16,8 @@ const LookupTablesTab: React.FC<LookupTablesTabProps> = ({ onNavigateToEdit }) =
   const [valueCounts, setValueCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   useEffect(() => {
     loadData();
@@ -49,6 +52,15 @@ const LookupTablesTab: React.FC<LookupTablesTabProps> = ({ onNavigateToEdit }) =
   const filteredTables = lookupTables.filter(table =>
     table.table_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (table.description && table.description.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  const paginatedTables = filteredTables.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
   );
 
   if (loading) {
@@ -91,7 +103,7 @@ const LookupTablesTab: React.FC<LookupTablesTabProps> = ({ onNavigateToEdit }) =
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredTables.map((table) => (
+              {paginatedTables.map((table) => (
                 <tr key={table.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{table.table_name}</td>
                   <td className="px-6 py-4 text-sm text-gray-900">{table.description || '-'}</td>
@@ -115,6 +127,14 @@ const LookupTablesTab: React.FC<LookupTablesTabProps> = ({ onNavigateToEdit }) =
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredTables.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
     </div>
   );

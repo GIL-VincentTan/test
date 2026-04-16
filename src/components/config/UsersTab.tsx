@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Search, CreditCard as Edit, Trash2, X } from 'lucide-react';
 import { useToast } from '../shared/ToastContext';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 import {
   getUsers,
   getUserGroups,
@@ -27,6 +28,8 @@ const UsersTab: React.FC = () => {
   const [userGroupFilter, setUserGroupFilter] = useState('All');
   const [showPanel, setShowPanel] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [formData, setFormData] = useState({
     first_name: '',
     last_name: '',
@@ -155,6 +158,15 @@ const UsersTab: React.FC = () => {
     return matchesSearch && matchesStatus && matchesUserGroup;
   });
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, userGroupFilter]);
+
+  const paginatedUsers = filteredUsers.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   if (loading) {
     return <div className="p-8">Loading...</div>;
   }
@@ -225,7 +237,7 @@ const UsersTab: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredUsers.map((user) => (
+              {paginatedUsers.map((user) => (
                 <tr key={user.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4">
                     <input type="checkbox" className="rounded" />
@@ -271,6 +283,14 @@ const UsersTab: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredUsers.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
 
       {showPanel && (

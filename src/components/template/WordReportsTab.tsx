@@ -3,6 +3,7 @@ import { Plus, Search, CreditCard as Edit, Copy, Trash2, FileText, ChevronDown, 
 import SlideInPanel from '../shared/SlideInPanel';
 import { useToast } from '../shared/ToastContext';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 import {
   getWordReportTemplates,
   getTemplateCategories,
@@ -21,6 +22,8 @@ const WordReportsTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [showPanel, setShowPanel] = useState(false);
@@ -243,6 +246,15 @@ const WordReportsTab: React.FC = () => {
     return matchesSearch && matchesStatus && matchesCategory;
   });
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, selectedCategory]);
+
+  const paginatedTemplates = filteredTemplates.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   if (loading) {
     return <div className="p-8">Loading...</div>;
   }
@@ -330,7 +342,7 @@ const WordReportsTab: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {filteredTemplates.map((template) => (
+                {paginatedTemplates.map((template) => (
                   <tr key={template.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <div className="text-sm font-medium text-gray-900">{template.report_name}</div>
@@ -387,6 +399,14 @@ const WordReportsTab: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredTemplates.length}
+            rowsPerPage={rowsPerPage}
+            onPageChange={setCurrentPage}
+            onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+          />
         </div>
       </div>
 

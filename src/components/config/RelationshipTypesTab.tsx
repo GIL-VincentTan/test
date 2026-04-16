@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, X } from 'lucide-react';
+import { Plus, Search, CreditCard as Edit, Trash2, X } from 'lucide-react';
 import {
   getRelationshipTypes,
   createRelationshipType,
@@ -8,11 +8,14 @@ import {
   RelationshipType
 } from '../../services/configurationService';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 
 const RelationshipTypesTab: React.FC = () => {
   const [relationshipTypes, setRelationshipTypes] = useState<RelationshipType[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [showPanel, setShowPanel] = useState(false);
   const [editingType, setEditingType] = useState<RelationshipType | null>(null);
   const [formData, setFormData] = useState({
@@ -114,6 +117,15 @@ const RelationshipTypesTab: React.FC = () => {
     type.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  const paginatedTypes = filteredTypes.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   if (loading) {
     return <div className="p-8">Loading...</div>;
   }
@@ -158,7 +170,7 @@ const RelationshipTypesTab: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredTypes.map((type) => (
+              {paginatedTypes.map((type) => (
                 <tr key={type.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{type.type_code}</td>
                   <td className="px-6 py-4 text-sm text-gray-900">{type.description}</td>
@@ -187,6 +199,14 @@ const RelationshipTypesTab: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredTypes.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
 
       {showPanel && (

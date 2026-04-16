@@ -16,6 +16,7 @@ import {
 } from '../../services/configurationService';
 import SlideInPanel from '../shared/SlideInPanel';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 
 const UserGroupsTab: React.FC = () => {
   const toast = useToast();
@@ -25,6 +26,8 @@ const UserGroupsTab: React.FC = () => {
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [showPanel, setShowPanel] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<UserGroup | null>(null);
@@ -135,6 +138,15 @@ const UserGroupsTab: React.FC = () => {
     (group.description && group.description.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
+
+  const paginatedGroups = filteredGroups.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   if (loading) {
     return <div className="p-8">Loading...</div>;
   }
@@ -179,7 +191,7 @@ const UserGroupsTab: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredGroups.map((group) => (
+              {paginatedGroups.map((group) => (
                 <tr key={group.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{group.group_name}</td>
                   <td className="px-6 py-4 text-sm text-gray-900">{group.description || '-'}</td>
@@ -208,6 +220,14 @@ const UserGroupsTab: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredGroups.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
 
       <SlideInPanel

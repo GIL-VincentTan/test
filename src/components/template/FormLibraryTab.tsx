@@ -3,6 +3,7 @@ import { Plus, Search, CreditCard as Edit, Copy, Trash2, FileText, ChevronDown, 
 import SlideInPanel from '../shared/SlideInPanel';
 import { useToast } from '../shared/ToastContext';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 import {
   getFormTemplates,
   getTemplateCategories,
@@ -32,6 +33,8 @@ const FormLibraryTab: React.FC = () => {
   const [jurisdictionFilter, setJurisdictionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [formTypeFilter, setFormTypeFilter] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
   const [showPanel, setShowPanel] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<FormTemplate | null>(null);
@@ -251,6 +254,15 @@ const FormLibraryTab: React.FC = () => {
 
   const jurisdictions = Array.from(new Set(templates.map(t => t.jurisdiction).filter(Boolean)));
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, jurisdictionFilter, statusFilter, formTypeFilter]);
+
+  const paginatedTemplates = filteredTemplates.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   if (loading) {
     return <div className="p-8">Loading...</div>;
   }
@@ -361,7 +373,7 @@ const FormLibraryTab: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredTemplates.map((template) => (
+              {paginatedTemplates.map((template) => (
                 <tr key={template.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4">
                     <input
@@ -423,6 +435,14 @@ const FormLibraryTab: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredTemplates.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
 
       <SlideInPanel

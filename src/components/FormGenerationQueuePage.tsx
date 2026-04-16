@@ -7,6 +7,7 @@ import {
   FormGenerationQueue
 } from '../services/templateService';
 import { useToast } from './shared/ToastContext';
+import Pagination from './shared/Pagination';
 
 const FormGenerationQueuePage: React.FC = () => {
   const toast = useToast();
@@ -17,6 +18,8 @@ const FormGenerationQueuePage: React.FC = () => {
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [showDetailPanel, setShowDetailPanel] = useState(false);
   const [selectedItem, setSelectedItem] = useState<FormGenerationQueue | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   useEffect(() => {
     loadData();
@@ -153,6 +156,10 @@ const FormGenerationQueuePage: React.FC = () => {
     );
   };
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
+
   const filteredItems = queueItems.filter(item => {
     const matchesSearch =
       item.entity_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -160,6 +167,11 @@ const FormGenerationQueuePage: React.FC = () => {
 
     return matchesSearch;
   });
+
+  const paginatedItems = filteredItems.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
 
   const pendingCount = queueItems.filter(i => i.status === 'pending').length;
 
@@ -260,7 +272,7 @@ const FormGenerationQueuePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {filteredItems.map((item) => (
+                {paginatedItems.map((item) => (
                   <tr key={item.id} className="hover:bg-gray-50">
                     {statusFilter === 'pending' && (
                       <td className="px-6 py-4">
@@ -321,6 +333,16 @@ const FormGenerationQueuePage: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          {filteredItems.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredItems.length}
+              rowsPerPage={rowsPerPage}
+              onPageChange={setCurrentPage}
+              onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+            />
+          )}
         </div>
 
         {filteredItems.length === 0 && (

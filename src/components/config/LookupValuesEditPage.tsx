@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Edit, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Plus, CreditCard as Edit, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import {
   getLookupValues,
   createLookupValue,
@@ -10,6 +10,7 @@ import {
 } from '../../services/configurationService';
 import SlideInPanel from '../shared/SlideInPanel';
 import ConfirmationModal from '../shared/ConfirmationModal';
+import Pagination from '../shared/Pagination';
 
 interface LookupValuesEditPageProps {
   table: LookupTable;
@@ -23,6 +24,8 @@ const LookupValuesEditPage: React.FC<LookupValuesEditPageProps> = ({ table, onBa
   const [editingValue, setEditingValue] = useState<LookupValue | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [errorMessage, setErrorMessage] = useState('');
   const [valueToDelete, setValueToDelete] = useState<LookupValue | null>(null);
   const [formData, setFormData] = useState({
@@ -219,7 +222,7 @@ const LookupValuesEditPage: React.FC<LookupValuesEditPageProps> = ({ table, onBa
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {lookupValues.map((value, index) => (
+              {lookupValues.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage).map((value, index) => (
                 <tr key={value.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{value.code}</td>
                   <td className="px-6 py-4 text-sm text-gray-900">{value.name}</td>
@@ -299,6 +302,14 @@ const LookupValuesEditPage: React.FC<LookupValuesEditPageProps> = ({ table, onBa
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={lookupValues.length}
+          rowsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+        />
       </div>
 
       <SlideInPanel

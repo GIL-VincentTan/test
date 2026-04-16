@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, Filter, CreditCard as Edit, Eye, Trash2, Bell, X, ChevronLeft, ChevronRight, Building2, User, Shield, Briefcase, MapPin, Phone, Mail, Globe, AlertTriangle, CheckCircle, Clock, Tag, Link, Loader2 } from 'lucide-react';
+import { Plus, Search, Filter, CreditCard as Edit, Eye, Trash2, Bell, X, Building2, User, Shield, Briefcase, MapPin, Phone, Mail, Globe, AlertTriangle, CheckCircle, Clock, Tag, Link, Loader2 } from 'lucide-react';
 import { masterfileService, type LookupValue } from '../services/masterfileService';
 import { addressCardService } from '../services/addressCardService';
 import { useToast } from './shared/ToastContext';
+import Pagination from './shared/Pagination';
 
 interface MasterFilesProps {
   onSectionChange: (section: string, entityId?: number | string) => void;
@@ -482,7 +483,7 @@ const MasterFiles: React.FC<MasterFilesProps> = ({ onSectionChange }) => {
   };
 
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 25;
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -499,27 +500,10 @@ const MasterFiles: React.FC<MasterFilesProps> = ({ onSectionChange }) => {
     return matchesSearch && matchesType && matchesStatus;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filteredMasterFiles.length / pageSize));
   const paginatedMasterFiles = filteredMasterFiles.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
   );
-
-  const getPageNumbers = () => {
-    const pages: (number | string)[] = [];
-    if (totalPages <= 7) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (currentPage > 3) pages.push('...');
-      const start = Math.max(2, currentPage - 1);
-      const end = Math.min(totalPages - 1, currentPage + 1);
-      for (let i = start; i <= end; i++) pages.push(i);
-      if (currentPage < totalPages - 2) pages.push('...');
-      pages.push(totalPages);
-    }
-    return pages;
-  };
 
   const filteredAddresses = globalAddresses
     .filter(addr => addr.address.toLowerCase().includes(searchResults.toLowerCase()))
@@ -795,48 +779,13 @@ const MasterFiles: React.FC<MasterFilesProps> = ({ onSectionChange }) => {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
-            <div className="text-sm text-gray-600">
-              Showing {filteredMasterFiles.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}
-              {' '}-{' '}
-              {Math.min(currentPage * pageSize, filteredMasterFiles.length)}
-              {' '}of {filteredMasterFiles.length} records
-            </div>
-            <div className="flex items-center space-x-1">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="p-2 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {getPageNumbers().map((page, idx) =>
-                typeof page === 'string' ? (
-                  <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">...</span>
-                ) : (
-                  <button
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      currentPage === page
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-600 hover:bg-gray-100'
-                    }`}
-                  >
-                    {page}
-                  </button>
-                )
-              )}
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="p-2 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredMasterFiles.length}
+            rowsPerPage={rowsPerPage}
+            onPageChange={setCurrentPage}
+            onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+          />
         </div>
       </div>
 

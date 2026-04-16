@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Eye, CreditCard as Edit, ChevronLeft, ChevronRight, Bell } from 'lucide-react';
-import { masterfileService, type MasterFile } from '../services/masterfileService';
+import { Plus, Search, Eye, CreditCard as Edit, Bell, Loader2 } from 'lucide-react';
+import { masterfileService, type MasterFile, type LookupValue } from '../services/masterfileService';
+import Pagination from './shared/Pagination';
 
 interface ClientsPageProps {
   onSectionChange: (section: string, clientId?: string) => void;
@@ -10,21 +11,28 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
   const [clients, setClients] = useState<MasterFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [typeFilter, setTypeFilter] = useState('All Types');
-  const [statusFilter, setStatusFilter] = useState('All Statuses');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [masterFileTypes, setMasterFileTypes] = useState<LookupValue[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   useEffect(() => {
-    loadClients();
+    loadData();
   }, []);
 
-  const loadClients = async () => {
+  const loadData = async () => {
     try {
       setLoading(true);
-      const allMasterfiles = await masterfileService.getAllMasterFiles();
+      const [allMasterfiles, mfTypes] = await Promise.all([
+        masterfileService.getAllMasterFiles(),
+        masterfileService.getLookupValues('LvMasterFileType'),
+      ]);
       const clientMasterfiles = allMasterfiles.filter(
-        (mf: MasterFile) => mf.master_file_type === 'L' || mf.master_file_type_lookup?.code === 'L'
+        (mf: MasterFile) => mf.master_file_type === 'L'
       );
       setClients(clientMasterfiles);
+      setMasterFileTypes(mfTypes);
     } catch (error) {
       console.error('Error loading clients:', error);
     } finally {
@@ -36,32 +44,52 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
   const inactiveClients = clients.filter(c => c.status === 'I');
 
   const stats = [
-    {
-      title: 'Total Clients',
-      value: clients.length.toString(),
-      color: 'bg-green-100 text-green-800'
-    },
-    {
-      title: 'Active',
-      value: activeClients.length.toString(),
-      color: 'bg-blue-100 text-blue-800'
-    },
-    {
-      title: 'Inactive',
-      value: inactiveClients.length.toString(),
-      color: 'bg-gray-100 text-gray-800'
-    }
+    { title: 'Total Clients', value: clients.length.toString(), color: 'bg-green-100 text-green-800' },
+    { title: 'Active', value: activeClients.length.toString(), color: 'bg-blue-100 text-blue-800' },
+    { title: 'Inactive', value: inactiveClients.length.toString(), color: 'bg-gray-100 text-gray-800' },
   ];
 
   const filteredClients = clients.filter(client => {
     const matchesSearch = (client.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (client.full_legal_name || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = typeFilter === 'All Types' || client.category === typeFilter;
-    const matchesStatus = statusFilter === 'All Statuses' ||
+                         (client.full_legal_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         (client.code || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesType = !typeFilter || client.master_file_type === typeFilter;
+    const matchesStatus = !statusFilter ||
                          (statusFilter === 'Active' && client.status === 'A') ||
                          (statusFilter === 'Inactive' && client.status === 'I');
     return matchesSearch && matchesType && matchesStatus;
   });
+
+  const paginatedClients = filteredClients.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
+  const handleReset = () => {
+    setSearchTerm('');
+    setTypeFilter('');
+    setStatusFilter('');
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
+  const handleRowsPerPageChange = (rows: number) => {
+    setRowsPerPage(rows);
+    setCurrentPage(1);
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, typeFilter, statusFilter]);
+
+  const getMasterFileTypeName = (mf: MasterFile) => {
+    if (mf.master_file_type_lookup?.name) return mf.master_file_type_lookup.name;
+    const lookup = masterFileTypes.find(t => t.code === mf.master_file_type);
+    return lookup?.name || mf.master_file_type || 'N/A';
+  };
 
   return (
     <div className="bg-gray-50 min-h-full">
@@ -99,7 +127,7 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
                 <Search className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Filter by client name"
+                  placeholder="Filter by client name or code"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full"
@@ -111,10 +139,10 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
-                <option>All Types</option>
-                <option>Corporate</option>
-                <option>Fund</option>
-                <option>Trust</option>
+                <option value="">All Types</option>
+                {masterFileTypes.map(t => (
+                  <option key={t.id} value={t.code}>{t.name}</option>
+                ))}
               </select>
 
               <select
@@ -122,14 +150,17 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
-                <option>All Statuses</option>
+                <option value="">All Statuses</option>
                 <option>Active</option>
                 <option>Inactive</option>
               </select>
             </div>
 
             <div className="flex space-x-2">
-              <button className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+              <button
+                onClick={handleReset}
+                className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              >
                 Reset
               </button>
               <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
@@ -144,110 +175,87 @@ const ClientsPage: React.FC<ClientsPageProps> = ({ onSectionChange }) => {
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Client Name
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Type
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Entity Count
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Project Count
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Since
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
-                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Client Name</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Master File Type</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jurisdiction</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Since</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
-                      Loading clients...
+                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                      <div className="flex items-center justify-center">
+                        <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                        Loading clients...
+                      </div>
                     </td>
                   </tr>
-                ) : filteredClients.length === 0 ? (
+                ) : paginatedClients.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
+                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
                       No clients found
                     </td>
                   </tr>
                 ) : (
-                  filteredClients.map((client) => (
+                  paginatedClients.map((client) => (
                     <tr
                       key={client.id}
                       className="hover:bg-gray-50 transition-colors cursor-pointer"
                       onClick={() => onSectionChange('client-detail', client.id)}
                     >
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+                        <div className="text-sm font-medium text-blue-600 hover:text-blue-800">
                           {client.name || client.full_legal_name}
                         </div>
                         <div className="text-xs text-gray-500">{client.code}</div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
-                          {client.category || 'N/A'}
+                          {getMasterFileTypeName(client)}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        -
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        -
+                        {(client.jurisdiction_lookup as { name: string } | null)?.name || 'N/A'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                          client.status === 'A'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-800'
+                          client.status === 'A' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
                         }`}>
                           {client.status === 'A' ? 'Active' : 'Inactive'}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {client.client_since ? new Date(client.client_since).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A'}
+                        {client.client_since
+                          ? new Date(client.client_since).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+                          : 'N/A'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      <div className="flex space-x-2">
-                        <button className="text-blue-600 hover:text-blue-800 transition-colors">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button className="text-gray-600 hover:text-gray-800 transition-colors">
-                          <Edit className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                        <div className="flex space-x-2">
+                          <button className="text-blue-600 hover:text-blue-800 transition-colors">
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button className="text-gray-600 hover:text-gray-800 transition-colors">
+                            <Edit className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
 
-          <div className="bg-white px-6 py-3 border-t border-gray-200 flex items-center justify-between">
-            <div className="text-sm text-gray-500">
-              Showing {filteredClients.length} of {clients.length} clients
-            </div>
-            <div className="flex items-center space-x-2">
-              <button className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800 transition-colors flex items-center">
-                <ChevronLeft className="w-4 h-4 mr-1" />
-                Previous
-              </button>
-              <button className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800 transition-colors flex items-center">
-                Next
-                <ChevronRight className="w-4 h-4 ml-1" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredClients.length}
+            rowsPerPage={rowsPerPage}
+            onPageChange={handlePageChange}
+            onRowsPerPageChange={handleRowsPerPageChange}
+          />
         </div>
       </div>
     </div>

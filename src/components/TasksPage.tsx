@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -14,6 +14,7 @@ import {
   ListTodo,
   ArrowLeft
 } from 'lucide-react';
+import Pagination from './shared/Pagination';
 
 interface TasksPageProps {
   onSectionChange: (section: string, entityId?: number, filter?: string) => void;
@@ -25,6 +26,12 @@ const TasksPage: React.FC<TasksPageProps> = ({ onSectionChange, initialFilter })
   const [activeFilter, setActiveFilter] = useState(initialFilter || 'all-open');
   const [priorityFilter, setPriorityFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, activeFilter, priorityFilter, statusFilter]);
 
   const filterOptions = [
     { id: 'all-open', label: 'All Open Tasks', icon: ListTodo, count: 43 },
@@ -188,6 +195,11 @@ const TasksPage: React.FC<TasksPageProps> = ({ onSectionChange, initialFilter })
     return matchesSearch && matchesPriority && matchesStatus && matchesActiveFilter;
   });
 
+  const paginatedTasks = filteredTasks.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
+
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'Critical':
@@ -344,7 +356,7 @@ const TasksPage: React.FC<TasksPageProps> = ({ onSectionChange, initialFilter })
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {filteredTasks.map((task) => (
+                {paginatedTasks.map((task) => (
                   <tr key={task.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4">
                       <div>
@@ -400,11 +412,13 @@ const TasksPage: React.FC<TasksPageProps> = ({ onSectionChange, initialFilter })
           )}
 
           {filteredTasks.length > 0 && (
-            <div className="bg-white px-6 py-3 border-t border-gray-200 flex items-center justify-between">
-              <div className="text-sm text-gray-500">
-                Showing {filteredTasks.length} of {tasks.length} tasks
-              </div>
-            </div>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredTasks.length}
+              rowsPerPage={rowsPerPage}
+              onPageChange={setCurrentPage}
+              onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+            />
           )}
         </div>
       </div>

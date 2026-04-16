@@ -3,6 +3,7 @@ import { Plus, Search, Filter, CreditCard as Edit, Trash2, Eye, Download, Link2,
 import { addressCardService } from '../services/addressCardService';
 import { AddressCard, AddressUsage } from '../lib/supabaseClient';
 import ConfirmationModal from './shared/ConfirmationModal';
+import Pagination from './shared/Pagination';
 
 const GeneralAddrCardMaintenance: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'address-cards' | 'data-quality'>('address-cards');
@@ -14,6 +15,8 @@ const GeneralAddrCardMaintenance: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [countryFilter, setCountryFilter] = useState('All');
   const [usageFilter, setUsageFilter] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   const [showCreatePanel, setShowCreatePanel] = useState(false);
   const [showEditPanel, setShowEditPanel] = useState(false);
@@ -109,7 +112,13 @@ const GeneralAddrCardMaintenance: React.FC = () => {
     }
 
     setFilteredCards(filtered);
+    setCurrentPage(1);
   };
+
+  const paginatedCards = filteredCards.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
 
   const handleCreateCard = async () => {
     try {
@@ -404,7 +413,7 @@ const GeneralAddrCardMaintenance: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {filteredCards.map((card) => (
+                      {paginatedCards.map((card) => (
                         <tr key={card.id} className="hover:bg-gray-50">
                           <td className="px-6 py-4">
                             <input
@@ -483,6 +492,16 @@ const GeneralAddrCardMaintenance: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+              )}
+
+              {!loading && filteredCards.length > 0 && (
+                <Pagination
+                  currentPage={currentPage}
+                  totalItems={filteredCards.length}
+                  rowsPerPage={rowsPerPage}
+                  onPageChange={setCurrentPage}
+                  onRowsPerPageChange={(rows) => { setRowsPerPage(rows); setCurrentPage(1); }}
+                />
               )}
             </div>
           </>

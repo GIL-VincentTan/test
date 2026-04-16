@@ -729,12 +729,16 @@ export const masterfileService = {
     return data;
   },
 
-  // Get entities for the Entities page
   async getEntities() {
     const { data, error } = await supabase
       .from('masterfiles')
-      .select('id, code, full_legal_name, master_file_type, incorporation_date, status')
-      .in('master_file_type', ['C', 'L', 'Trust'])
+      .select(`
+        *,
+        master_file_type_lookup:master_file_type_id(id, code, name),
+        status_lookup:status_id(id, code, name),
+        jurisdiction_lookup:jurisdiction_id(id, code, name)
+      `)
+      .not('master_file_type', 'in', '("L","R","I")')
       .order('full_legal_name', { ascending: true });
 
     if (error) throw error;
